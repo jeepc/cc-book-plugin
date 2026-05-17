@@ -1,0 +1,167 @@
+# 核心提取 Schema —— 7 类素材结构定义
+#
+# 这是 `core_extracts.yaml` 的输出格式约束。
+# 阶段 3 提取时,严格按这个 schema 写入,字段命名和层级不可改动。
+#
+# 关键铁律:
+#   1. 每条素材必有 importance(1-5),禁止全部 5 星
+#   2. 每个 core_argument 必有 evidence(数组,>=1 条)
+#   3. 每个 actionable_method 必有四要素:scenario / steps / success_signal / failure_modes
+#   4. 每个 raw_quote 必须**逐字保留原文**,不允许 AI 改写后塞进引号
+#   5. discarded 必须非空(否则说明你没在做"砍"的工作)
+#   6. counterintuitive 至少 1 条,boundary 至少 1 条
+#   7. **chapter_id 是 required 字段**(除 external_supplements 外):
+#      - 阶段 4 用它做 group_by,把素材反拼回原书章节
+#      - 不打 chapter_id 的素材 = 无效素材(自检会失败)
+#
+# chapter_id 格式约定:
+#   "ch01", "ch02", ... "chNN" —— 对应**原书的逻辑章节号**(第 N 章),
+#   不是 parse_output.json 的数组下标。
+#   例:第 3 章 「控制的黑洞」 → chapter_id: "ch03"
+#   front matter / 序言 / 致谢 → "front_matter"
+#   附录 → "appendix_a", "appendix_b" ...
+#
+# 章节类型(chapter_type)在 book_plan.md 里已经定好,提取时无需重复填写,
+# 但 Stage 4 渲染时会按 (chapter_type, importance) 选择模板。
+
+book:
+  title: ""           # 来自 parse_output.json
+  author: ""
+  type: ""            # methodology / cognitive / biography / business / science / general
+  one_liner: ""       # 一句话核心主张,<= 30 字
+  generated_at: ""    # ISO 时间戳
+
+# ============================================================
+# 1. core_argument —— 核心论点
+# ============================================================
+# 关键提示(防漏判):
+# - **工具型章节也要抓 argument**!不只是诊断/讨论型。工具型章节里支撑方法的「关键概念」
+#   (如《幸福的陷阱》第 2 章的 workability、第 22 章的"价值≠目标")就是 argument。
+#   不抓概念只抓 method,会让读者照着步骤做但不理解为什么这样做。
+# - 一个章节可以同时有 method + argument + counterintuitive 三类素材并存。
+core_arguments:
+  - id: A01                      # 顺序编号 A01, A02, ...
+    statement: ""                # AI 转述的论点(精炼,1-2 句)
+    importance: 5                # 1-5,5 = 全书核心,1 = 边角
+    chapter_id: ""               # **必填** 例 "ch03"
+    chapter_title_zh: ""         # 可选,人工核对用,例 "控制的黑洞"
+    evidence:                    # 必须 >= 1 条;evidence 不能是 statement 的同义改写
+      - id: E01
+        type: experiment         # experiment / case / data / quote / reasoning / contrast(对照例 / 双向例)
+        summary: ""              # 论据的核心要点
+        source: ""               # 章节 + 段落,例 "第 3 章 第 12 段"
+    counterintuitive: false      # 是否反直觉(见下方 counterintuitive 判定规则。true 时必须同时进 counterintuitive_insights[] 列表)
+
+# ============================================================
+# 2. actionable_method —— 可执行方法(工具书重头戏)
+# ============================================================
+actionable_methods:
+  - id: M01
+    name: ""                     # 方法名,简短可记忆
+    importance: 5
+    chapter_id: ""               # **必填** 方法的"诞生章节",例 "ch05"
+    chapter_title_zh: ""         # 可选
+    scenario: ""                 # **什么场景下用**(具体到触发条件,不能"处理负面想法"这种空话)
+    steps:                       # **第一步必须是具体动作**(不允许"建立思维""提升觉察")
+      - "..."
+      - "..."
+    success_signal: ""           # **怎么知道用对了**(可观察的、可验证的)
+    failure_modes:               # **什么时候不灵 / 用错了什么样**(>= 1 条)
+      - "..."
+    related_arguments: []        # 关联的 core_argument id 列表
+    related_quotes: []           # 关联的 raw_quote id 列表
+
+# ============================================================
+# 3. counterintuitive —— 反直觉洞察
+# ============================================================
+# counterintuitive 判定规则(任一命中即应标 counterintuitive=true,且必须新增对应 C0X 条目):
+#
+# 1. statement 含语言模式标识(常见反直觉句式):
+#    - "既...也..." / "既是 X 也是 Y"
+#    - "看似 X 实则 Y" / "看起来是 X,实际是 Y"
+#    - "不是 A 而是 B" / "不在 A,而在 B"
+#    - "反而 X" / "越...越..."(违反线性预期)
+#    - "取决于情境" / "依情境而定"(打破二元/绝对判断)
+#    - "不能消除,只能 X" / "不必 X,只需 Y"
+#
+# 2. argument 形式上反对一个常识/直觉(隐含一个"你以前以为...,实际上..."):
+#    - 作者明确说"很多人误以为""与流行观念相反""你可能听说过 X,但..."
+#    - argument 的内容方向与读者朴素期待相反(如"放下控制反而有效""幸福不是消除痛苦")
+#
+# 3. evidence 包含**对照型例子**(双向例 / 反例对照 / type=contrast):
+#    - "场景 A 是 X,场景 B 是 Y"(同一行为不同情境得不同结论)
+#    - "从前以为 X,某事件后发现 Y"(对照)
+#    - "对照组 vs 实验组"(实验对照)
+#    → 这种结构通常意味着作者在打破二元/线性思维 → argument 几乎必然 counterintuitive=true
+#
+# 提取后自检要做模式扫描(见 self-check-rules.md 检查 5),漏判会自动重标。
+counterintuitive_insights:
+  - id: C01
+    statement: ""                # 反直觉的结论
+    common_belief: ""            # 大众的常识/直觉是什么
+    why_wrong: ""                # 为什么常识在这里是错的
+    chapter_id: ""               # **必填**
+    chapter_title_zh: ""         # 可选
+    importance: 4
+
+# ============================================================
+# 4. raw_quote —— 原文金句(逐字保留)
+# ============================================================
+raw_quotes:
+  - id: Q01
+    text: ""                     # **必须逐字保留原文**,不允许任何改写、断句调整、标点优化
+    chapter_id: ""               # **必填** 例 "ch08"
+    chapter_title_zh: ""         # 可选
+    paragraph: 0                 # 段落序号(对应 parse_output.json chapter.text 的段落 index)
+    why_chosen: ""               # 为什么挑这一句(冲击力 / 总结性 / 矛盾揭示 / ...)
+
+# ============================================================
+# 5. boundary —— 失效边界 / 不适用情境
+# ============================================================
+boundaries:
+  - id: B01
+    method_id: ""                # 关联的 actionable_method id(若适用)
+    description: ""              # 在什么情境下这个方法/观点会失效
+    severity: medium             # low / medium / high(失效后果严重程度)
+    source_type: book            # book = 作者明说;external = 书外知识;inferred = 你推断的
+    chapter_id: ""               # source_type=book 时**必填**;external/inferred 可空
+    chapter_title_zh: ""         # 可选
+    external_ref: ""             # source_type=external 时填(如"APA 临床指南 2017")
+
+# ============================================================
+# 6. discarded —— 砍掉的内容(必须非空)
+# ============================================================
+discarded:
+  - chapter_id: ""               # **必填** 砍的是哪个章节(整章砍 / 节选砍都填这个章)
+    chapter_title_zh: ""         # 可选
+    what: ""                     # 砍了什么(具体到章节段落或主题)
+    why: ""                      # 为什么砍(必须具体,"无关紧要"不算理由)
+    one_line_substitute: ""      # **整章砍时必填**:Stage 4 渲染时用这一句话替代该章
+                                 # 例:"本章是引子,核心已在第 3 章重申,可跳过。"
+
+# ============================================================
+# 7. external_supplements —— 作者没说但你该知道的(可选,但强烈推荐)
+# ============================================================
+# 这部分将出现在最终拆书的"作者没说但你该知道的"段落
+# external_supplements 是**跨章节**的补充,不打 chapter_id
+external_supplements:
+  - id: X01
+    topic: ""                    # 这条补充关于什么主题
+    content: ""                  # 具体内容
+    source_type: external        # external = 书外引用;inferred = 综合推断
+    source_ref: ""               # 引用来源(论文/数据/同领域其他书)
+    relevance: ""                # 为什么对读这本书的人重要
+
+# ============================================================
+# Schema 自检:阶段 3 提取完成后,Claude 必须自查以下项
+# ============================================================
+# - core_arguments: 全部至少 1 条 evidence,且 evidence 不是 statement 改写;chapter_id 非空
+# - actionable_methods: 全部四要素齐全,steps[0] 是具体动作;chapter_id 非空
+# - raw_quotes: >= 5 条;每条用 Grep 在 parse_output.json 里能命中;chapter_id 非空
+# - discarded: >= 3 条;每条 why 字段不是"无关"这种空话;chapter_id 非空
+# - counterintuitive_insights: >= 1 条;chapter_id 非空
+# - boundaries: >= 1 条;source_type=book 时 chapter_id 非空
+# - importance 字段不全是 5(必须有差异化)
+# - **章节覆盖完整性**:book_plan.md 中每个非★1 章节都至少有 1 条素材打了对应 chapter_id
+#
+# 任何一项不通过,**自动重新提取问题章节**,不允许"调整描述"绕过。
