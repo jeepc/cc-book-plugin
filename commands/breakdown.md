@@ -1,5 +1,5 @@
 ---
-description: 从 EPUB 文件生成高质量结构化拆书,经过类型识别、全局地图、核心提取、最终产出四阶段
+description: 从 EPUB 文件生成保留原书目录的精简版,经过类型识别、全局地图、核心提取、最终产出四阶段
 argument-hint: <epub文件路径>
 allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 ---

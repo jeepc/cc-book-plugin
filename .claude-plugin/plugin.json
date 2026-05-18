@@ -1,6 +1,6 @@
 {
   "name": "book-breakdown",
-  "description": "高质量 EPUB 拆书工作流:从 EPUB 文件经过类型识别、全局地图、核心提取、最终产出四阶段,输出符合六大质量标准的结构化拆书。",
+  "description": "高质量 EPUB 拆书工作流:从 EPUB 文件经过类型识别、全局地图、核心提取、最终产出四阶段,输出符合八大质量标准的原书精简版。",
   "version": "0.1.0",
   "author": {
     "name": "cc-book-plugin"

@@ -14,7 +14,7 @@
 > 严格区分:
 > - `> 引用块` —— 原文金句(`raw_quote.text`),逐字保留
 > - 普通正文 —— AI 转述
-> - **作者没说但你该知道的** —— 允许 external 知识,但必须标注 `source_type`
+> - **作者没说但你该知道的** —— 允许 external / inferred 知识,但必须标注 `source_type`; 无可靠来源时只能写 inferred,不能伪造引用
 > - **(虚构情境)** —— 仅当原书没有合适例子时才虚构,且必须标注
 
 ---
@@ -103,13 +103,14 @@
 # 二、章节精简
 
 > 按原书章节顺序排列,每章一个 H2 段。**不合并、不重排、不跳号**。
-> 每章按其 (章节类型, ★ 评级) 走 `book-types/methodology.md` 中对应的模板:
+> 每章按其 (书型, 主类型 + 辅类型, ★ 评级) 走对应 `book-types/<type>.md` 中的章节渲染规则:
 >
-> - T1 工具型 ★★★★★ / T2 工具型 ★★★★ / T3 工具型 ★★★
-> - T4 诊断型 ★★★★★ / T5 诊断型 ★★★★ / T6 诊断型 ★★★
-> - T7 案例型 ★★★★★ / T8 案例型 ★★★
-> - T9 讨论型 ★★★★★ / T10 讨论型 ★★ / T12 讨论型 ★★★
-> - T11 跳过章 ★(用 one_line_substitute 占位)
+> - methodology 使用工具型 / 诊断型 / 案例型 / 讨论型模板
+> - cognitive 使用论证型 / 实验型 / 视角型 / 扩展型模板
+> - biography 使用决策型 / 事件型 / 背景型 / 人物关系型模板
+> - business 使用框架型 / 案例型 / 反例型 / 行业判断型模板
+> - science 使用机理型 / 实验型 / 类比型 / 学科史型模板
+> - ★ 跳过章统一用 one_line_substitute + 核心 takeaway 占位
 
 ## 第 1 章 [标题]
 [按对应模板渲染]
@@ -140,7 +141,7 @@
 
 [具体内容,挑明作者没覆盖到的局限或外部对照]
 
-*(source_type: external,来源:[具体引用,如 APA 临床指南 2017])*
+*(source_type: external,来源:[具体引用])*
 
 ### 补充 2:[topic]
 
@@ -177,22 +178,19 @@
 
 ---
 
-## 章节段落的渲染规则(详见 `book-types/methodology.md` 模板 T1-T12)
+## 章节段落的渲染规则(详见对应 `book-types/<type>.md`)
 
 Stage 4 渲染算法(目标驱动,非填空):
 
 ```
 for each chapter in book_plan.md (按原书顺序):
+    book_type            = core_extracts.yaml 中 book.type
     main_type, aux_types = book_plan 中该章的"主类型 / 辅类型"列
     rating               = book_plan 中该章的"评级"列
     materials            = core_extracts.yaml 中 chapter_id == 该章 的所有素材
 
-    main_template = lookup_template(main_type, rating)
-    # T1: 工具型 ★★★★★, T2: 工具型 ★★★★, T3: 工具型 ★★★
-    # T4: 诊断型 ★★★★★, T5: 诊断型 ★★★★, T6: 诊断型 ★★★
-    # T7: 案例型 ★★★★★, T8: 案例型 ★★★
-    # T9: 讨论型 ★★★★★, T10: 讨论型 ★★, T12: 讨论型 ★★★
-    # T11: 跳过章 ★ (任何类型 ★1 都走 T11)
+    main_template = lookup_template(book_type, main_type, rating)
+    # 任何类型 ★1 都走跳过章模板
 
     # 主+辅叠加:辅类型的核心必要元素也叠加进来
     necessary_elements = main_template.elements + aux_types.core_elements
@@ -212,7 +210,7 @@ for each chapter in book_plan.md (按原书顺序):
 
 ## 写作密度参考(深度掌握级)
 
-按章节类型 × 评级,每章预估字数已在 `book-types/methodology.md` 的模板说明里给出。
+按书型 × 章节类型 × 评级,每章预估字数以对应 `book-types/<type>.md` 的模板说明为准。
 全书总字数由各章字数加和涌现,通常落在原书 20-25%。
 
 **示例**:《幸福的陷阱》原书 ~13.9 万字,33 章。
@@ -236,7 +234,7 @@ for each chapter in book_plan.md (按原书顺序):
 - [ ] 抽 1 个 actionable_method 自问"我能立刻动手吗"(标准 2)
 - [ ] discarded ≥ 3 条,理由具体(标准 3)
 - [ ] raw_quote ≥ 5 处,Grep 命中(标准 4)
-- [ ] boundary ≥ 2 处,external 补充段非空(标准 5)
+- [ ] boundary ≥ 2 处,external 或 inferred 补充段非空且来源标注诚实(标准 5)
 - [ ] 原书阅读建议给出"必精读 / 可跳过"双清单(标准 6)
 - [ ] **章节级密度差异化(结果指标)**:★5 章节段落显著长于 ★2 章,异常时反查内容深度而非凑字数(标准 7)
 - [ ] **原书目录完整性**:每个原书章节都有一个 H2 段,无跳号(标准 6 子项)

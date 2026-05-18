@@ -49,7 +49,9 @@ core_arguments:
       - id: E01
         type: experiment         # experiment / case / data / quote / reasoning / contrast(对照例 / 双向例)
         summary: ""              # 论据的核心要点
-        source: ""               # 章节 + 段落,例 "第 3 章 第 12 段"
+        source: ""               # 章节 + paragraph id,例 "ch03-p012"
+        context: ""              # 可选:时代/行业/资源条件/实验设计/史料背景,用于商业/科学/传记类迁移判断
+        interpretation_type: fact # 可选:fact / author_interpretation / inferred,区分事实、作者解读和 AI 推断
     counterintuitive: false      # 是否反直觉(见下方 counterintuitive 判定规则。true 时必须同时进 counterintuitive_insights[] 列表)
 
 # ============================================================
@@ -126,7 +128,7 @@ boundaries:
     source_type: book            # book = 作者明说;external = 书外知识;inferred = 你推断的
     chapter_id: ""               # source_type=book 时**必填**;external/inferred 可空
     chapter_title_zh: ""         # 可选
-    external_ref: ""             # source_type=external 时填(如"APA 临床指南 2017")
+    external_ref: ""             # source_type=external 时填具体可核验来源
 
 # ============================================================
 # 6. discarded —— 砍掉的内容(必须非空)
@@ -148,8 +150,8 @@ external_supplements:
   - id: X01
     topic: ""                    # 这条补充关于什么主题
     content: ""                  # 具体内容
-    source_type: external        # external = 书外引用;inferred = 综合推断
-    source_ref: ""               # 引用来源(论文/数据/同领域其他书)
+    source_type: inferred        # external = 有可靠书外引用;inferred = 综合推断。无检索/无来源时必须用 inferred
+    source_ref: ""               # source_type=external 时必填具体来源;inferred 时写"无外部检索,基于书内内容推断"
     relevance: ""                # 为什么对读这本书的人重要
 
 # ============================================================

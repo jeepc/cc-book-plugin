@@ -111,7 +111,8 @@ N 个 core_argument,evidence 数量分布:
 **判定方法**:
 1. 遍历 `actionable_methods`
 2. 任一字段为空字符串、空数组、或 steps[0] 是抽象动词(建立、提升、增强、改善、培养)→ 不通过
-3. 不通过时:重新读对应章节,补全缺失要素;若原文实在没有四要素,把这条**降级**为 `cognitive_insight`(从 actionable_methods 移走)
+3. 不通过时:重新读对应章节,补全缺失要素;若原文实在没有四要素,把这条从 `actionable_methods` 移走,
+   改写为 `core_arguments` 或 `counterintuitive_insights` 中的素材,不发明新 schema 字段
 
 **抽象动词黑名单(steps[0] 中出现即视为不合格)**:
 - 建立 / establish
@@ -211,7 +212,8 @@ evidence 对照型扫描:M 条 contrast 型 evidence
 
 **判定方法**:
 1. 计数
-2. 不通过时:重新审视 actionable_methods,问"什么时候这个方法不灵";若书内确实没明说,引入 source_type=external 的边界(标注书外来源)
+2. 不通过时:重新审视 actionable_methods,问"什么时候这个方法不灵";若书内确实没明说,可引入 source_type=inferred 的边界。
+   只有存在可核验书外资料时,才使用 source_type=external 并填写来源。
 
 ---
 
@@ -298,13 +300,13 @@ evidence 对照型扫描:M 条 contrast 型 evidence
 | 失败检查 | 自动修复动作 |
 |---|---|
 | 检查 1 evidence 缺失 | 重新读问题章节,提取实际论据 |
-| 检查 2 四要素缺失 | 补全;若原文真没有,降级为 cognitive_insight |
+| 检查 2 四要素缺失 | 补全;若原文真没有,移出 actionable_methods,改入 core_arguments 或 counterintuitive_insights |
 | 检查 3 raw_quote 搜不到 | 回 chapter.text 重新找原文,改写到能命中为止 |
 | 检查 4 discarded 不足 | 主动审视 toc,找还能砍的章节/段落 |
 | 检查 5a 数量不足 | 回头扫 core_arguments 找 counterintuitive=true 的 |
 | 检查 5b 语言模式漏判 | 命中模式但 counterintuitive=false 的 argument,自动重标 + 新增 C0X |
 | 检查 5c 对照型 evidence 漏判 | 关联 argument 重标 + evidence type 改 contrast |
-| 检查 6 数量不足 | 重审 actionable_methods,找"什么时候不灵";书内确实没明说则用 external |
+| 检查 6 数量不足 | 重审 actionable_methods,找"什么时候不灵";书内确实没明说则用 inferred,有可靠来源才用 external |
 | 检查 7 全 5 星 | 按 5 档重新评级 |
 | 检查 8 章节核心节点漏抓 | 读 chapter.text 关键段落,补提取 top 3 节点为新素材 |
 | 检查 9 对照例标记错误 | 重标 evidence type=contrast + 关联 argument counterintuitive=true |

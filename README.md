@@ -3,7 +3,7 @@
 Claude Code Plugin: 把 EPUB 电子书拆解为高质量结构化拆书。
 
 经过 4 个阶段(EPUB 解析 → 类型识别 → 全局地图 → 核心提取 → 拆书产出),
-在关键节点暂停等待用户审核,产出符合"六大质量标准"的拆书。
+在关键节点暂停等待用户审核,产出符合"八大质量标准"的拆书。
 
 ---
 
@@ -11,7 +11,7 @@ Claude Code Plugin: 把 EPUB 电子书拆解为高质量结构化拆书。
 
 ### 依赖
 
-- Python 3.10+(推荐 3.11)
+- Python 3.10+(推荐 3.11; 命令优先使用 `python3`, Windows 可用 `python`)
 - pip 包:`ebooklib`、`beautifulsoup4`
 
 ```bash
@@ -75,7 +75,7 @@ claude --plugin-dir <本仓库的绝对路径>
 
 | 文件 | 何时产生 | 作用 |
 |---|---|---|
-| `parse_output.json` | 阶段 1 | EPUB 解析后的结构化数据 |
+| `parse_output.json` | 阶段 1 | EPUB 解析后的结构化数据(含章节 ID + 段落结构信号) |
 | `book_plan.md` | 阶段 2 | 全局地图(可手工编辑) |
 | `core_extracts.yaml` | 阶段 3 | 7 类素材库(可手工编辑) |
 | `self_check_report.md` | 阶段 3 | 自检报告 |
@@ -83,9 +83,11 @@ claude --plugin-dir <本仓库的绝对路径>
 | `mindmap.html` | 阶段 4 | markmap 思维导图(浏览器打开) |
 | `state.json` | 全程 | 进度追踪 |
 
+阶段 2-4 会运行 `skills/book-breakdown/scripts/validate_project.py` 做机器校验,覆盖章节 ID、quote 命中、素材覆盖和最终目录完整性。
+
 ---
 
-## 六大质量标准(产出必达)
+## 八大质量标准(产出必达)
 
 每份 `breakdown.md` 都对照下列标准自检:
 
@@ -96,7 +98,9 @@ claude --plugin-dir <本仓库的绝对路径>
 | 3 | 砍得准 | discarded ≥ 3 条,理由具体 |
 | 4 | 保留作者声音 | raw_quote ≥ 5 处,Grep 在原文可命中 |
 | 5 | 暴露边界 | "作者没说但你该知道的"段落具体且非空 |
-| 6 | 诚实定位 | 原书阅读建议给"必精读 / 可跳过"双清单 |
+| 6 | 诚实定位 + 目录完整 | 原书阅读建议给"必精读 / 可跳过"双清单,每章都有 H2 |
+| 7 | 章节级密度差异化 | ★★★★★ 章明显长于 ★★ 章,异常时反查内容深度 |
+| 8 | 章节核心 takeaway 完整性 | 每个非跳过章 top takeaway 均覆盖 |
 
 详见 `skills/book-breakdown/reference/quality-standards.md`。
 
@@ -138,7 +142,7 @@ cc-book-plugin/
 │   └── book-breakdown/
 │       ├── SKILL.md                    # 主工作流
 │       ├── reference/
-│       │   ├── quality-standards.md    # 六大标准
+│       │   ├── quality-standards.md    # 八大标准
 │       │   ├── extraction-schema.yaml  # 7 类素材 schema
 │       │   ├── output-template.md      # 拆书产出模板
 │       │   └── self-check-rules.md     # 自检规则

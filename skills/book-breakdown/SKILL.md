@@ -58,7 +58,7 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 
 | 文件 | 阶段 | 作用 |
 |---|---|---|
-| `parse_output.json` | 1 | EPUB 解析后的标准化数据 |
+| `parse_output.json` | 1 | EPUB 解析后的标准化数据(含章节 ID + 段落结构信号) |
 | `book_plan.md` | 2 | 全局地图(用户审核 + 编辑) |
 | `core_extracts.yaml` | 3 | 7 类素材库(用户审核) |
 | `self_check_report.md` | 3 | 自检报告 |
@@ -89,13 +89,14 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 
 3. **运行 EPUB 解析**:
    ```bash
-   python "${CLAUDE_SKILL_DIR}/scripts/parse_epub.py" "<epub_path>" "<workdir>/projects/<book-slug>"
+   python3 "${CLAUDE_SKILL_DIR}/scripts/parse_epub.py" "<epub_path>" "<workdir>/projects/<book-slug>"
    ```
+   如果系统没有 `python3`,改用 `python` 重试。
    解析失败时:把错误原文展示给用户,不要包装。常见原因:DRM、空文件、格式损坏。
 
 4. **读取解析结果**:Read `parse_output.json`。注意 chapters[].text 字段可能很长,
-   只需要读 **toc + front_matter_preview + 各章节的 preview 字段**(前 200 字),
-   不要把所有章节全文读进上下文(浪费 token)。
+   阶段 1 只读 **toc + front_matter_preview + 各章节 title/chapter_id/preview + paragraphs 中 role=heading 的段落**,
+   不要把所有章节全文读进上下文。
 
 5. **判断书类型**:基于 toc、front_matter_preview、章节标题模式,从下面 6 类中选 1 个:
 
@@ -170,20 +171,27 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 2. **加载质量标准**:Read `${CLAUDE_SKILL_DIR}/reference/quality-standards.md`
 
 3. **读取章节内容做评级判断**:
-   - 对每个章节,读 chapters[].title + chapters[].preview(前 200 字)
-   - 重点章节(标题暗示核心方法/重要论点)读完整 chapters[].text
+   - 对每个章节,先读 chapters[].title + chapter_id + preview + paragraphs[] 中 role=heading/list_item/blockquote/bold_like 的结构信号
+   - 再读每章开头、结尾、所有小标题后的首段,形成章节级核心节点草图
+   - 重点章节(标题或结构信号暗示核心方法/重要论点/关键转折)读完整 chapters[].text
    - 严格按"章节价值评级"标准给 ★1-5,**禁止全部 ★★★**
-   - **methodology 类型必做**:同时识别每章的**章节类型**(诊断型/工具型/案例型/讨论型),
-     判定线索见 `book-types/methodology.md`「章节类型识别」段。Stage 4 的渲染模板按
-     (章节类型, ★ 评级) 双维度选择,所以这一列不能空、不能全填同一类。
+   - 所有类型都必须识别每章的**主类型 / 辅类型**。methodology 使用诊断型/工具型/案例型/讨论型;
+     其他类型使用对应 book-types/*.md 的章节渲染类型。Stage 4 按 (书型, 主+辅类型, ★ 评级) 选择模板。
 
 4. **生成 `book_plan.md`**:严格按对应 book-types/*.md 中的"全局地图必答问题清单"
    填写每一项。最少包含 9 项(核心主张 / 适合谁 / 值不值读 / 章节评级表 / 必精读 /
    可跳过 / 推荐读法 / 拆书深度选项 / 拆书长度选项)。
-   **章节评级表必须包含「章节类型」列**(methodology 类型),**可跳过章节必须给 `one_line_substitute`**
-   一句话替代(Stage 4 用它占位,保留原书目录完整性)。
+   **章节评级表必须包含 `chapter_id`、主类型、辅类型、核心 takeaway、处理建议、理由**。
+   **可跳过章节必须给 `one_line_substitute` 和 1 句核心 takeaway**(Stage 4 用它占位,保留原书目录完整性)。
 
-5. **更新 state.json**:`stage=2`, `stage_name=plan_review`。
+5. **运行结构校验**:
+   ```bash
+   python3 "${CLAUDE_SKILL_DIR}/scripts/validate_project.py" "<workdir>/projects/<book-slug>"
+   ```
+   如果系统没有 `python3`,改用 `python` 重试。
+   若 book_plan.md 相关检查失败,先修复再进入审核节点。阶段 2 缺 core_extracts/breakdown 的 warning 可忽略。
+
+6. **更新 state.json**:`stage=2`, `stage_name=plan_review`。
 
 ### 用户审核节点 2(全局地图)
 
@@ -260,11 +268,18 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 7. **写 `core_extracts.yaml`**(严格按 schema)
 
 8. **自动跑自检**(参考 self-check-rules.md):
-   - **8 项检查**全跑(原 7 项 + 新增「章节覆盖完整性」)
+   - **9 项检查**全跑(8 大质量标准的素材门控 + 对照例审计)
    - 任何一项不通过,**自动重新提取问题章节**
    - 最多 3 轮修复,然后写 `self_check_report.md` 暴露未通过项
 
-9. **更新 state.json**:`stage=3`, `stage_name=extracts_review`。
+9. **运行机器校验**:
+   ```bash
+   python3 "${CLAUDE_SKILL_DIR}/scripts/validate_project.py" "<workdir>/projects/<book-slug>"
+   ```
+   如果系统没有 `python3`,改用 `python` 重试。
+   raw_quote 未命中、非跳过章无素材、schema 字段错误、discarded 不足都必须先修复。
+
+10. **更新 state.json**:`stage=3`, `stage_name=extracts_review`。
 
 ### 用户审核节点 3(素材库)
 
@@ -306,7 +321,7 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 
 > **复述当前任务**:
 > "我现在在阶段 4。任务是:加载输出模板 → 按"原书章节循环"算法生成 breakdown.md →
-> 生成 markmap 思维导图 → **对照七大标准最终质检** → 完成。
+> 生成 markmap 思维导图 → **对照八大标准最终质检** → 完成。
 > 产物是**保留原书目录的精简版**,每章按其 (章节类型, ★ 评级) 走对应模板渲染,
 > 不允许跳号、合并、重排。我会**严格区分原文引用和 AI 转述**,禁用'作者认为...''值得一读'等空话。"
 
@@ -314,7 +329,7 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 
 1. **加载输出模板**:Read `${CLAUDE_SKILL_DIR}/reference/output-template.md`
 
-2. **加载书类型模板**(取得章节渲染模板 T1-T12):Read `${CLAUDE_SKILL_DIR}/book-types/<type>.md`
+2. **加载书类型模板**(取得该书型的章节渲染规则):Read `${CLAUDE_SKILL_DIR}/book-types/<type>.md`
 
 3. **加载质量标准**:Read `${CLAUDE_SKILL_DIR}/reference/quality-standards.md`(再读一次防健忘)
 
@@ -332,13 +347,13 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 
    **b) 章节精简**(核心算法,按原书章节顺序循环):
       ```
-      for each chapter in book_plan.md (按 ch01, ch02, ... 顺序):
-          chapter_type = book_plan 中该章的章节类型
+      for each chapter in book_plan.md (按 chapter_id: ch01, ch02, ... 顺序):
+          chapter_type = book_plan 中该章的主类型 + 辅类型
           rating       = book_plan 中该章的评级
           materials    = core_extracts.yaml 中 chapter_id == 该章 的所有素材
 
           template = lookup_template(chapter_type, rating)
-          # 见 book-types/methodology.md 的 T1-T12
+          # 见对应 book-types/<type>.md 的章节渲染规则
           # 注意 ★1 跳过章直接走 T11,从 discarded[chapter_id] 读 one_line_substitute
 
           render(template, materials)
@@ -364,7 +379,7 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 7. **章节核心 takeaway 复核**(必做,在最终质检前):
 
    对每个**非 ★ 跳过章**的渲染段,执行:
-   1. 读 `parse_output.json` 该章 chapter.text 的关键段落标识(开头总起、各小标题、粗体、作者明示"关键""重要""注意"的段、章末总结)
+   1. 读 `parse_output.json` 该章 paragraphs[] 的关键段落标识(role=heading/list_item/blockquote/bold_like、开头总起、章末总结、作者明示"关键""重要""注意"的段)
    2. 自问"作者本章 top 3 想让读者带走的是什么?"——列出 1-3 个核心 takeaway
    3. 对照该章渲染段,核对 top 3 是否都对应到了
    4. 漏的:**先回 `core_extracts.yaml` 找**(可能提取了但渲染丢失)→ 找到则补进渲染段;**没找到再回 chapter.text 补提取**(yaml 也漏了),把素材补进 yaml 后再补渲染
@@ -386,7 +401,14 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 
    不通过项必须修改 breakdown.md,直到全部通过。
 
-9. **更新 state.json**:`stage=4`, `stage_name=done`。
+9. **运行机器校验**:
+   ```bash
+   python3 "${CLAUDE_SKILL_DIR}/scripts/validate_project.py" "<workdir>/projects/<book-slug>"
+   ```
+   如果系统没有 `python3`,改用 `python` 重试。
+   breakdown.md 章节数、禁用句式、quote 命中、章节覆盖任一失败,都必须修复后再完成。
+
+10. **更新 state.json**:`stage=4`, `stage_name=done`。
 
 ### 完成输出
 
@@ -403,7 +425,7 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
   - 标准 2 方法可执行:M0X 四要素齐全,可立即动手
   - 标准 3 砍得准:discarded N 条,理由具体
   - 标准 4 保留作者声音:raw_quote N 条,全部 Grep 命中
-  - 标准 5 暴露边界:boundary N 条 + external 补充 N 条
+  - 标准 5 暴露边界:boundary N 条 + external/inferred 补充 N 条(来源标注诚实)
   - 标准 6 诚实定位 + 原书目录完整保留:N 章全部有 H2 段,必精读 N 章 + 可跳过 N 章
   - 标准 7 章节级密度差异化(结果指标):★★★★★ 章平均 X 字 / ★★ 章平均 Y 字,比 ≈ X/Y
   - 标准 8 章节核心 takeaway 完整性:N 章 takeaway 复核通过,K 处显式标记
