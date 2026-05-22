@@ -30,12 +30,21 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 5. **不发明 schema 字段**:7 类素材就是 7 类,不私自加,不私自合并
 6. **不缩水审核节点**:三个必停点(类型识别后 / 地图后 / 提取后)缺一不可
 
+**铁律 1 与 6 的例外 —— 全自动模式**:用户用 `/breakdown ... --auto ...` 显式开启全自动 / 无人值守模式时,3 个审核节点改为"AI 内部决策 + 在 `state.json/auto_decisions` 和 `breakdown.md` 头部 banner 显式标记决策依据"。但下列兜底护栏**仍必须停下**(不为了"看起来自动"而牺牲质量):
+- 必填参数(`--depth`/`--length`)缺失 → 启动即报错退出
+- `type_confidence=low` 且用户未提供 `--type` → 停在节点 1,要求补 `--type`
+- 阶段 2 章节评级失常(全 ★★★ 等违反结构原则的产出) → 停在节点 2
+- 阶段 3 自检 3 轮仍不通过 → 停在节点 3,暴露 `self_check_report.md`
+- 阶段 4 最终质检不通过项无法自动修复 → 停下并标记未通过项
+
+**自动 ≠ 降质**,自动模式只跳过"AI 已能高置信度决策"的节点,不跳过质量门。
+
 ---
 
 ## 流程总览
 
 ```
-用户调用 /breakdown <epub_path>
+用户调用 /breakdown <epub_path>                                 [交互模式·默认]
         ↓
 [阶段 1] 解析 + 类型识别
        ↓ ⏸ 用户审核类型
@@ -47,6 +56,19 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
        ↓
 完成
 ```
+
+### 两种运行模式
+
+| 节点 | 交互模式(默认) | 自动模式(`--auto`) |
+|---|---|---|
+| 启动 | 仅需 `<epub_path>` | 必须给 `--depth` + `--length`,缺则报错退出 |
+| 节点 1(类型) | 主动提问 3 题,等待用户回答 | 用 `--type`(优先)或 type_guess(要求 confidence ≥ medium)直接采纳;否则停下要求补 `--type` |
+| 节点 2(地图) | 让用户编辑 book_plan.md,等"地图通过" | 校验"评级未全 ★★★"后直接进阶段 3;评级失常则停下 |
+| 节点 3(素材) | 等用户说"素材通过" | 自检通过即进阶段 4;3 轮自检仍不过则停下,暴露 self_check_report.md |
+| 阶段 4 banner | 无 | breakdown.md 头部插一段标识"全自动模式产出 + 决策依据" |
+| state.json | 普通字段 | 多写 `auto_mode: true` + `auto_inputs` + `auto_decisions[]` 审计日志 |
+
+自动模式只跳过"AI 已能高置信度决策"的人工确认,**所有质量门(机器校验、3 轮自检、最终质检)照常执行**。
 
 ---
 
@@ -119,9 +141,30 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
      "stage_name": "type_review",
      "type_guess": "methodology",
      "type_confidence": "high|medium|low",
-     "next": "等待用户审核类型"
+     "next": "等待用户审核类型",
+
+     "auto_mode": false,
+     "auto_inputs": {
+       "depth": null,
+       "length": null,
+       "type": null,
+       "purpose": null,
+       "read_before": null
+     },
+     "auto_decisions": []
    }
    ```
+
+   **自动模式字段说明**(`--auto` 启动时由 command 层透传写入):
+   - `auto_mode`:`true` 表示用 `--auto` 启动;`false`(或缺省)= 交互模式
+   - `auto_inputs`:用户在启动时通过 `--depth`/`--length`/`--type`/`--purpose`/`--read-before` 提供的预设值,缺省为 `null`
+   - `auto_decisions`:审计日志数组,每条记录一次 AI 自主跳过的判断节点,格式:
+     ```json
+     {"stage": 1, "kind": "type", "value": "methodology", "confidence": "high", "source": "type_guess|user_override", "note": "..."}
+     {"stage": 2, "kind": "ratings", "note": "采纳 AI 章节评级,未做人工调整"}
+     {"stage": 3, "kind": "self_check", "rounds": 1, "passed": true}
+     ```
+     交互模式下 `auto_decisions` 保持空数组。
 
 ### 用户审核节点 1(类型识别)
 
@@ -153,6 +196,36 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 ```
 
 **铁律**:用户没明确回答这 3 个问题之前,**不允许**进入阶段 2。
+
+### 自动模式分支(`state.json.auto_mode == true` 时走这条)
+
+跳过上面的"主动提问"模板,改为按下列流程决策:
+
+1. **确定生效类型**:
+   - 若 `auto_inputs.type` 非空 → 使用用户指定值,在 `auto_decisions` 写 `{"stage": 1, "kind": "type", "value": "<type>", "source": "user_override"}`
+   - 否则若 `type_confidence ∈ {high, medium}` → 采纳 `type_guess`,写 `{"stage": 1, "kind": "type", "value": "<type_guess>", "confidence": "<c>", "source": "type_guess"}`
+   - 否则(置信度 low 且无 `--type`) → **触发护栏,停下**:
+     - 更新 state.json:`stage_name=type_review_blocked`、`next=自动模式护栏触发: 类型置信度低且未提供 --type,候选 [...]`
+     - 输出给用户:
+       ```
+       ⚠️ 自动模式护栏触发(阶段 1)
+
+       类型识别置信度为 low,无法自动决策。候选类型:
+       - methodology(依据:...)
+       - cognitive(依据:...)
+
+       请用 /breakdown <epub_path> --auto --type=<choice> --depth=... --length=... 重新启动续接。
+       ```
+     - **停止后续阶段**,等用户介入
+
+2. **purpose / read_before**:直接采纳 `auto_inputs` 中的值(可以全为 null,后续阶段以此为依据做差异化提取时按"默认偏应用"处理),写入 `auto_decisions`
+
+3. 决策完成后,**直接进入阶段 2**,不输出主动提问模板,改为简短输出:
+   ```
+   [阶段 1 完成 · 自动模式]
+   类型决策:<type>(来源:<source>,置信度:<c>)
+   进入阶段 2 ...
+   ```
 
 ---
 
@@ -222,6 +295,31 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 ```
 
 **铁律**:用户必须明确说"地图通过"且给出深度/长度选择,才能进入阶段 3。
+
+### 自动模式分支(`state.json.auto_mode == true` 时走这条)
+
+跳过"主动提问"模板,深度/长度直接取 `auto_inputs.depth` / `auto_inputs.length`(command 层已校验非空),改为按下列流程决策:
+
+1. **章节评级合理性校验**(护栏):
+   - 检查 book_plan.md 的章节评级表,若**所有章节评级一致**(全 ★★★ 或全 ★★★★)→ 违反 SKILL.md 的"禁止全部 ★★★"约束,**触发护栏,停下**:
+     - 更新 state.json:`stage_name=plan_review_blocked`、`next=自动模式护栏触发: 章节评级失常(全 ★★★),需人工调整 book_plan.md`
+     - 输出提示,**停止**
+   - 检查必精读章节数:若 0 章被标为 ★★★★★ 且总章数 > 5 → 同样触发护栏停下(没有必精读章意味着差异化失败)
+
+2. **机器校验已通过**(沿用步骤 5 的 `validate_project.py`)
+
+3. 通过则写 `auto_decisions`:
+   ```json
+   {"stage": 2, "kind": "ratings", "note": "采纳 AI 章节评级,深度=<depth>,长度目标=<length>,未做人工调整"}
+   ```
+
+4. **直接进入阶段 3**,简短输出:
+   ```
+   [阶段 2 完成 · 自动模式]
+   章节评级:★★★★★ × N / ★★★★ × N / ★★★ × N / ★★ × N / ★ × N
+   深度=<depth> · 长度目标=<length>
+   进入阶段 3 ...
+   ```
 
 ---
 
@@ -313,6 +411,27 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 
 **铁律**:用户必须明确说"素材通过",才能进入阶段 4。
 
+### 自动模式分支(`state.json.auto_mode == true` 时走这条)
+
+跳过"主动提问"模板。自检逻辑(步骤 8 的 9 项检查 + 3 轮修复)在两种模式下完全一致,差异只在于**自检结果如何处理**:
+
+1. **自检通过**(`self_check_report.md` 标记 all-pass) → 写 `auto_decisions`:
+   ```json
+   {"stage": 3, "kind": "self_check", "rounds": <N>, "passed": true}
+   ```
+   **直接进入阶段 4**,简短输出:
+   ```
+   [阶段 3 完成 · 自动模式]
+   素材统计:core_arguments × N / actionable_methods × N / raw_quotes × N (全部 Grep 命中) / discarded × N ...
+   自检:<N> 轮通过
+   进入阶段 4 ...
+   ```
+
+2. **3 轮自检后仍不通过** → **触发护栏,停下**:
+   - 写 `auto_decisions`:`{"stage": 3, "kind": "self_check", "rounds": 3, "passed": false, "blockers": [<未通过项摘要>]}`
+   - 更新 state.json:`stage_name=extracts_review_blocked`、`next=自动模式护栏触发: 3 轮自检后仍有未通过项,详见 self_check_report.md`
+   - 输出未通过项摘要 + 完整 self_check_report.md 路径,**停止**,等用户人工编辑 core_extracts.yaml 后用 `/breakdown <epub>` 续接(此时已脱离 `--auto`,按交互模式从节点 3 重新走;或继续 `--auto` 启动会从已落盘的 state.json 续接)
+
 ---
 
 ## 阶段 4:拆书产出
@@ -338,6 +457,13 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
    - Read `./projects/<slug>/book_plan.md`(取章节列表 + (章节类型, ★ 评级))
 
 5. **生成 `breakdown.md`**(三段式):
+
+   **自动模式 banner**(仅当 `state.json.auto_mode == true` 时插入,放在 H1 标题之后、全局头部之前):
+   ```
+   > ⚠️ 全自动模式产出 · 类型=<type>(置信度 <c> · 来源 <source>) · 深度=<depth> · 长度目标=<length>
+   > AI 自主决策项详见 ./state.json 的 auto_decisions / ./self_check_report.md
+   ```
+   交互模式下不插入此 banner。
 
    **a) 全局头部**(基于 book.one_liner、book_plan 中的"适合谁/不适合谁"等):
       - 一句话核心主张
@@ -445,10 +571,12 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 | 异常 | 处理 |
 |---|---|
 | EPUB 解析失败(DRM) | 暴露错误,建议用户用 Calibre 去 DRM 后重试 |
-| 类型识别置信度低 | 在审核节点明确说"我不确定",列出 2-3 个候选让用户选 |
-| 自检 3 轮后仍不通过 | 写到 self_check_report.md,审核节点诚实暴露 |
+| 类型识别置信度低 | 交互模式:在审核节点明确说"我不确定",列出 2-3 个候选让用户选;自动模式:触发护栏停下,要求用户用 `--type=<choice>` 重新启动 |
+| 自检 3 轮后仍不通过 | 写到 self_check_report.md;交互模式诚实暴露给用户审核;自动模式触发护栏停下 |
 | 用户中途退出 | state.json 保留进度,下次 /breakdown-status 查看;再次 /breakdown 时优先续接 |
 | raw_quote 怎么找都搜不到 | 改用更长的精确片段在 chapters[].text 里 Grep,直到能定位;若是翻译版章节,允许放宽到段落级匹配 |
+| 自动模式启动参数缺失 | command 层校验:`--auto` 必须同时给 `--depth` 与 `--length`,缺失则报错退出,不创建 projects/ 目录 |
+| 自动模式触发护栏 | 任一护栏触发时:state.json 写 `stage_name=<原阶段>_blocked` + `next=自动模式护栏触发: <原因>`;停止后续阶段;输出修复建议(如何用何种参数重启) |
 
 ---
 
@@ -464,6 +592,8 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 4. **结构化提取在前,产出在后**:先把 schema 化的素材库建好,再组织成拆书
 5. **不发明 schema 字段**:7 类素材就是 7 类,不私自加,不私自合并
 6. **不缩水审核节点**:三个必停点(类型识别后 / 地图后 / 提取后)缺一不可
+
+**铁律 1 与 6 的例外 —— 全自动模式**:用户用 `--auto` 显式开启全自动 / 无人值守模式时,3 个审核节点改为"AI 内部决策 + state.json/auto_decisions + breakdown.md banner 标记"。但兜底护栏(必填参数缺失 / 类型低置信度无 `--type` / 评级失常 / 自检 3 轮不过 / 最终质检无法修复)**仍必须停下**,自动 ≠ 降质。
 
 ---
 
