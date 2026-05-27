@@ -1,8 +1,14 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = [
+#   "pyyaml",
+# ]
+# ///
 """
 Validate a book-breakdown project directory.
 
 Usage:
-    python validate_project.py <project_dir>
+    uv run --script validate_project.py <project_dir>
 
 The script is intentionally conservative. It reports concrete failures that
 should be fixed before a stage is considered complete.
@@ -16,7 +22,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-USAGE = "用法: python validate_project.py <project_dir>"
+USAGE = "用法: uv run --script validate_project.py <project_dir>"
 ALLOWED_TOP_LEVEL = {
     "book",
     "core_arguments",

@@ -105,15 +105,14 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 1. **检查参数**:`$ARGUMENTS` 是否是有效路径。无效则返回用法提示并停止。
 
 2. **创建工作目录**:
-   - 用 Bash 工具运行 `python` 一行代码生成 book-slug(基于文件名),
-     或先用临时 slug `_temp_slug` 解析后再改名
+   - 直接基于 EPUB 文件名生成 book-slug(小写连字符,中文书可用 `_temp_slug`),解析出 title 后再改名
    - 创建 `<workdir>/projects/<book-slug>/`
 
-3. **运行 EPUB 解析**:
+3. **运行 EPUB 解析**(使用 uv,脚本头部 PEP 723 已声明依赖,首次会自动下载 ebooklib / beautifulsoup4):
    ```bash
-   python3 "${CLAUDE_SKILL_DIR}/scripts/parse_epub.py" "<epub_path>" "<workdir>/projects/<book-slug>"
+   uv run --script "${CLAUDE_SKILL_DIR}/scripts/parse_epub.py" "<epub_path>" "<workdir>/projects/<book-slug>"
    ```
-   如果系统没有 `python3`,改用 `python` 重试。
+   uv 未安装时报错:提示用户用 `winget install astral-sh.uv` (Windows) 或 `curl -LsSf https://astral.sh/uv/install.sh | sh` (macOS/Linux) 安装后重试。
    解析失败时:把错误原文展示给用户,不要包装。常见原因:DRM、空文件、格式损坏。
 
 4. **读取解析结果**:Read `parse_output.json`。注意 chapters[].text 字段可能很长,
@@ -259,9 +258,8 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 
 5. **运行结构校验**:
    ```bash
-   python3 "${CLAUDE_SKILL_DIR}/scripts/validate_project.py" "<workdir>/projects/<book-slug>"
+   uv run --script "${CLAUDE_SKILL_DIR}/scripts/validate_project.py" "<workdir>/projects/<book-slug>"
    ```
-   如果系统没有 `python3`,改用 `python` 重试。
    若 book_plan.md 相关检查失败,先修复再进入审核节点。阶段 2 缺 core_extracts/breakdown 的 warning 可忽略。
 
 6. **更新 state.json**:`stage=2`, `stage_name=plan_review`。
@@ -372,9 +370,8 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 
 9. **运行机器校验**:
    ```bash
-   python3 "${CLAUDE_SKILL_DIR}/scripts/validate_project.py" "<workdir>/projects/<book-slug>"
+   uv run --script "${CLAUDE_SKILL_DIR}/scripts/validate_project.py" "<workdir>/projects/<book-slug>"
    ```
-   如果系统没有 `python3`,改用 `python` 重试。
    raw_quote 未命中、非跳过章无素材、schema 字段错误、discarded 不足都必须先修复。
 
 10. **更新 state.json**:`stage=3`, `stage_name=extracts_review`。
@@ -529,9 +526,8 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 
 9. **运行机器校验**:
    ```bash
-   python3 "${CLAUDE_SKILL_DIR}/scripts/validate_project.py" "<workdir>/projects/<book-slug>"
+   uv run --script "${CLAUDE_SKILL_DIR}/scripts/validate_project.py" "<workdir>/projects/<book-slug>"
    ```
-   如果系统没有 `python3`,改用 `python` 重试。
    breakdown.md 章节数、禁用句式、quote 命中、章节覆盖任一失败,都必须修复后再完成。
 
 10. **更新 state.json**:`stage=4`, `stage_name=done`。
@@ -570,6 +566,7 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 
 | 异常 | 处理 |
 |---|---|
+| `uv: command not found` / `uv` 未安装 | 报错并提示用户安装:Windows 用 `winget install astral-sh.uv` 或 `irm https://astral.sh/uv/install.ps1 | iex`;macOS/Linux 用 `curl -LsSf https://astral.sh/uv/install.sh \| sh`;安装后无需 pip install 任何依赖,uv 会按脚本 PEP 723 头部自动拉取 |
 | EPUB 解析失败(DRM) | 暴露错误,建议用户用 Calibre 去 DRM 后重试 |
 | 类型识别置信度低 | 交互模式:在审核节点明确说"我不确定",列出 2-3 个候选让用户选;自动模式:触发护栏停下,要求用户用 `--type=<choice>` 重新启动 |
 | 自检 3 轮后仍不通过 | 写到 self_check_report.md;交互模式诚实暴露给用户审核;自动模式触发护栏停下 |

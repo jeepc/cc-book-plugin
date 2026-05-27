@@ -1,8 +1,15 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = [
+#   "ebooklib",
+#   "beautifulsoup4",
+# ]
+# ///
 """
 EPUB 解析脚本
 
 用法:
-    python parse_epub.py <epub_path> <out_dir>
+    uv run --script parse_epub.py <epub_path> <out_dir>
 
 输出:
     <out_dir>/parse_output.json
@@ -47,7 +54,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-USAGE = "用法: python parse_epub.py <epub_path> <out_dir>"
+USAGE = "用法: uv run --script parse_epub.py <epub_path> <out_dir>"
 
 
 def _import_deps():
@@ -56,7 +63,8 @@ def _import_deps():
         from bs4 import BeautifulSoup  # type: ignore
     except ImportError as e:
         print(
-            f"ERROR: 缺少依赖({e.name})。请运行: pip install ebooklib beautifulsoup4",
+            f"ERROR: 缺少依赖({e.name})。本脚本使用 PEP 723 内联依赖,"
+            f"请用 `uv run --script parse_epub.py ...` 调用,uv 会自动安装。",
             file=sys.stderr,
         )
         sys.exit(2)
